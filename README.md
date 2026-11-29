@@ -76,6 +76,6 @@ had a first event by day 730.
 
 ## Author
 
-Shivani Goel (goelshiv@iu.edu)
-Neeraj Kumar Meka (mekaneerajkumar@gmail.com)
+Shivani Goel (goelshiv@iu.edu),
+Neeraj Kumar Meka (mekaneerajkumar@gmail.com),
 Srujini Dantuluri
