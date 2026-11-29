@@ -7,30 +7,25 @@
              Model 2 = Model 1 + FLT3-ITD, NPM1, CEBPA, t(8;21), inv(16)
    Database: I501_Fall2026_rshirad_group04_db (MariaDB 10.11, phpMyAdmin)
    Author  : Shivani Goel
-   Companion document: "TARGET-AML Model Table: Step-by-Step SQL Guide"
 
    What this script shows
    ----------------------
    This is the full analysis trail, in the order it was done:
      PART A  Explore the raw data   (Steps 1-4: counts, overlaps, conflicts)
      PART B  Refine the data        (Steps 5-7: merge, validate, de-duplicate)
-     PART C  Build the model table  (Step 8: outcome, exclusions, checks)
+     PART C  Build the model table  (Step 8: exclusions, model table, checks)
 
    Result in one line
    ------------------
    2,698 rows -> 2,144 IDs -> 2,114 with data -> 2,092 unique children
-   -> 2,021 without APL -> 1,884 under 18 = ANALYSIS DATA SET
-   The 1,884 children are in two groups:
-     1,818  primary cohort      (2-year outcome known)       in_model_cohort = 1
-        66  censored early      (left event-free before day 730)
-   Approach: the primary analysis uses the 1,818 children; the
-   sensitivity analyses add the 66 censored-early children as "no event"
-   and check that the conclusions do not change.
+   -> 2,019 without APL (AAML0631 or FAB M3) -> 1,882 under 18 = aml_model_table
 
-   How to run
-   ----------
-   * Run top to bottom. Steps 1-7 create VIEWS, which depend on each other.
-   * Nothing in the raw tables is changed. Only Step 8 creates a new table.
+   Three extra columns hold the two-year outcome: event_730, exclusion_reason,
+   in_model_cohort. Children censored before day 730 (65) are KEPT in the table:
+     1,817  in_model_cohort = 1  two-year outcome known (944 events, 873 without)
+        65  in_model_cohort = 0  censored before day 730 (event_730 is NULL)
+   * Nothing in the raw tables is changed. Only Step 8 creates a new table
+     (aml_model_table)
    * Source tables (one per spreadsheet, imported from CSV):
        target_aml_lowdepth    TARGET_AML_ClinicalData_LowDepthRNAseq_20230720
        target_aml_validation  TARGET_AML_ClinicalData_Validation_20230720
@@ -72,7 +67,6 @@ UNION ALL SELECT 'Additional', COUNT(*), COUNT(DISTINCT target_usi) FROM target_
 --     priority = which file wins when files disagree (used in Step 5):
 --                1 LowDepth (newest export, longest follow-up), 2 Validation,
 --                3 Discovery, 4 AAML1031, 5 Additional
---     Only the columns we need are kept, with short names.
 CREATE OR REPLACE VIEW v_clin_all AS
 SELECT 'LowDepth' AS source, 1 AS priority, t.* FROM (
   SELECT target_usi                                AS usi,
@@ -85,6 +79,8 @@ SELECT 'LowDepth' AS source, 1 AS priority, t.* FROM (
          event_free_survival_time_in_days          AS efs_days,
          wbc_at_diagnosis                          AS wbc,
          bone_marrow_leukemic_blast_percentage AS marrow_blast_pct,
+         peripheral_blasts                         AS pb_blast_pct,
+         fab_category                              AS fab_category,
          cns_disease                               AS cns_disease,
          flt3_itd_positive                        AS flt3_itd,
          npm_mutation                              AS npm1,
@@ -96,28 +92,28 @@ UNION ALL
 SELECT 'Validation', 2, t.* FROM (
   SELECT target_usi, gender, race, ethnicity, age_at_diagnosis_in_days, protocol,
          first_event, event_free_survival_time_in_days, wbc_at_diagnosis,
-         bone_marrow_leukemic_blast_percentage, cns_disease, flt3_itd_positive,
+         bone_marrow_leukemic_blast_percentage, peripheral_blasts, fab_category, cns_disease, flt3_itd_positive,
          npm_mutation, cebpa_mutation, t_8_21, inv_16
   FROM target_aml_validation) t
 UNION ALL
 SELECT 'Discovery', 3, t.* FROM (
   SELECT target_usi, gender, race, ethnicity, age_at_diagnosis_in_days, protocol,
          first_event, event_free_survival_time_in_days, wbc_at_diagnosis,
-         bone_marrow_leukemic_blast_percentage, cns_disease, flt3_itd_positive,
+         bone_marrow_leukemic_blast_percentage, peripheral_blasts, fab_category, cns_disease, flt3_itd_positive,
          npm_mutation, cebpa_mutation, t_8_21, inv_16
   FROM target_aml_discovery) t
 UNION ALL
 SELECT 'AAML1031', 4, t.* FROM (
   SELECT target_usi, gender, race, ethnicity, age_at_diagnosis_in_days, protocol,
          first_event, event_free_survival_time_in_days, wbc_at_diagnosis,
-         bone_marrow_leukemic_blast_percentage, cns_disease, flt3_itd_positive,
+         bone_marrow_leukemic_blast_percentage, peripheral_blasts, fab_category, cns_disease, flt3_itd_positive,
          npm_mutation, cebpa_mutation, t_8_21, inv_16
   FROM target_aml_aaml1031) t
 UNION ALL
 SELECT 'Additional', 5, t.* FROM (
   SELECT target_usi, gender, race, ethnicity, age_at_diagnosis_in_days, protocol,
          first_event, event_free_survival_time_in_days, wbc_at_diagnosis,
-         bone_marrow_leukemic_blast_percentage, cns_disease, flt3_itd_positive,
+         bone_marrow_leukemic_blast_percentage, peripheral_blasts, fab_category, cns_disease, flt3_itd_positive,
          npm_mutation, cebpa_mutation, t_8_21, inv_16
   FROM target_aml_additional) t;
 
@@ -134,13 +130,10 @@ FROM v_clin_all;
 
 
 -- 1d. Look at the 30 empty rows (an ID but no clinical data)
-SELECT
-    source,
-    COUNT(*) AS row_count
+SELECT source, usi
 FROM v_clin_all
 WHERE NULLIF(TRIM(gender), '') IS NULL
-  AND NULLIF(TRIM(first_event), '') IS NULL
-GROUP BY source;
+  AND NULLIF(TRIM(first_event), '') IS NULL;
 -- Result: 30 rows (18 in Discovery, 12 in Validation).
 -- Decision: drop them in Step 2. 2,144 - 30 = 2,114 patient IDs with data.
 
@@ -194,6 +187,12 @@ SELECT source,
             THEN CAST(TRIM(wbc) AS DECIMAL(10,1)) END AS wbc_10e3_per_ul,
        CASE WHEN TRIM(marrow_blast_pct) REGEXP '^[0-9]+(\\.[0-9]+)?$'
             THEN CAST(TRIM(marrow_blast_pct) AS DECIMAL(10,1)) END AS marrow_blast_pct,
+       CASE WHEN TRIM(pb_blast_pct) REGEXP '^[0-9]+(\\.[0-9]+)?$'
+            THEN CAST(TRIM(pb_blast_pct) AS DECIMAL(10,1)) END AS pb_blast_pct,
+
+       -- FAB category (M0-M7); M3 = acute promyelocytic leukemia (APL)
+       CASE WHEN LOWER(COALESCE(TRIM(fab_category), '')) IN ('', 'na', 'n/a', 'null', 'unknown', 'not reported', '.')
+            THEN NULL ELSE UPPER(TRIM(fab_category)) END AS fab_category,
 
        -- Yes/No columns -> 1/0; 'Unknown', 'Not done', blank -> NULL
        CASE LOWER(TRIM(cns_disease)) WHEN 'yes' THEN 1 WHEN 'no' THEN 0 END AS cns_disease,
@@ -324,6 +323,8 @@ SELECT usi,
   SUBSTRING_INDEX(GROUP_CONCAT(ethnicity        ORDER BY priority SEPARATOR '|'), '|', 1) AS ethnicity,
   SUBSTRING_INDEX(GROUP_CONCAT(wbc_10e3_per_ul  ORDER BY priority SEPARATOR '|'), '|', 1) AS wbc_10e3_per_ul,
   SUBSTRING_INDEX(GROUP_CONCAT(marrow_blast_pct ORDER BY priority SEPARATOR '|'), '|', 1) AS marrow_blast_pct,
+  SUBSTRING_INDEX(GROUP_CONCAT(pb_blast_pct     ORDER BY priority SEPARATOR '|'), '|', 1) AS pb_blast_pct,
+  SUBSTRING_INDEX(GROUP_CONCAT(fab_category     ORDER BY priority SEPARATOR '|'), '|', 1) AS fab_category,
   SUBSTRING_INDEX(GROUP_CONCAT(cns_disease      ORDER BY priority SEPARATOR '|'), '|', 1) AS cns_disease,
   SUBSTRING_INDEX(GROUP_CONCAT(flt3_itd         ORDER BY priority SEPARATOR '|'), '|', 1) AS flt3_itd,
   SUBSTRING_INDEX(GROUP_CONCAT(npm1             ORDER BY priority SEPARATOR '|'), '|', 1) AS npm1,
@@ -332,6 +333,11 @@ SELECT usi,
   SUBSTRING_INDEX(GROUP_CONCAT(inv_16           ORDER BY priority SEPARATOR '|'), '|', 1) AS inv_16,
   SUBSTRING_INDEX(GROUP_CONCAT(first_event      ORDER BY priority SEPARATOR '|'), '|', 1) AS first_event,
   SUBSTRING_INDEX(GROUP_CONCAT(efs_days         ORDER BY priority SEPARATOR '|'), '|', 1) AS efs_days,
+  -- File that supplied each blast value (first file with a known value)
+  SUBSTRING_INDEX(GROUP_CONCAT(CASE WHEN marrow_blast_pct IS NOT NULL THEN source END
+                               ORDER BY priority SEPARATOR '|'), '|', 1) AS marrow_blast_source,
+  SUBSTRING_INDEX(GROUP_CONCAT(CASE WHEN pb_blast_pct IS NOT NULL THEN source END
+                               ORDER BY priority SEPARATOR '|'), '|', 1) AS pb_blast_source,
   GROUP_CONCAT(source ORDER BY priority SEPARATOR ';') AS source_files,   -- audit trail
   COUNT(*)                                             AS n_source_files
 FROM v_clin_std
@@ -395,50 +401,6 @@ SELECT SUBSTRING(usi, 11, 6)                          AS patient_code,
 FROM v_patient_merged
 GROUP BY patient_code
 HAVING COUNT(*) > 1;
-
-WITH pair_stats AS (
-    SELECT
-        SUBSTRING(usi, 11, 6) AS patient_code,
-        COUNT(*) AS n_rows,
-        GROUP_CONCAT(DISTINCT trial ORDER BY trial SEPARATOR ', ') AS trials,
-        COUNT(DISTINCT first_event) AS n_events,
-        COUNT(DISTINCT efs_days) AS n_days,
-        COUNT(DISTINCT age_days) AS distinct_ages,
-        COUNT(DISTINCT sex) AS distinct_sexes,
-        COUNT(DISTINCT trial) AS distinct_trials,
-        SUM(CASE WHEN usi LIKE 'TARGET-20-%' THEN 1 ELSE 0 END) AS t20_cnt,
-        SUM(CASE WHEN usi LIKE 'TARGET-21-%' THEN 1 ELSE 0 END) AS t21_cnt
-    FROM v_patient_merged
-    GROUP BY patient_code
-    HAVING COUNT(*) = 2
-)
-SELECT
-    COUNT(*) AS total_pairs,
-    GROUP_CONCAT(DISTINCT trials ORDER BY trials SEPARATOR ', ') AS all_trials_in_pairs,
-    SUM(CASE WHEN n_events = 1 AND n_days = 1 THEN 1 ELSE 0 END) AS pairs_with_1_event_and_1_day,
-    SUM(
-        CASE
-            WHEN distinct_ages = 1
-             AND distinct_sexes = 1
-             AND distinct_trials = 1
-             AND n_events = 1
-             AND n_days = 1
-            THEN 1 ELSE 0
-        END
-    ) AS identical_child_pairs,
-    SUM(CASE WHEN t20_cnt = 1 AND t21_cnt = 1 THEN 1 ELSE 0 END) AS t20_t21_pairs_dropped_t21,
-    (
-        SELECT COUNT(*)
-        FROM v_patient_merged u21
-        WHERE u21.usi LIKE 'TARGET-21-%'
-          AND NOT EXISTS (
-              SELECT 1
-              FROM v_patient_merged u20
-              WHERE u20.usi LIKE 'TARGET-20-%'
-                AND SUBSTRING(u20.usi, 11, 6) = SUBSTRING(u21.usi, 11, 6)
-          )
-    ) AS unpaired_target21_kept
-FROM pair_stats;
 -- Result: 22 pairs, all trial AAML0531, e.g. TARGET-20-PARBTV | TARGET-21-PARBTV.
 --         n_events = n_days = 1 in every pair, and age (in days), sex and trial
 --         are identical too -> each pair is ONE child.
@@ -471,229 +433,207 @@ GROUP BY trial WITH ROLLUP;          -- the row with trial = NULL is the total
    ############################################################################# */
 
 /* =============================================================================
-   STEP 8  Build aml_model_table with the 2-year outcome and exclusion reasons
-   The table keeps ALL 2,114 records and marks each one as included or excluded,
-   so every exclusion can be counted and explained.
+   STEP 8a  Mark every record as kept or excluded (view v_model_all)
+   All 2,114 records stay in this view with an exclusion reason, so every
+   exclusion can be counted and explained (check C1).
 
    Eligibility follows the project proposal:
-     1. covers patients younger than 18 years
-     2. Cases with acute promyelocytic leukemia (APL; FAB M3) excluded
-     3. insufficient information for the two-year outcome are excluded
-
-   Outcome event_730 (proposal: "Outcome Definition"):
-     1    = first event (relapse, induction failure, death, death without
-            remission, second malignant neoplasm) ON OR BEFORE day 730 -> INCLUDED
-     0    = a later event, or censored at day 730 or later        -> INCLUDED
-     NULL = censored BEFORE day 730 (no event, follow-up too short) -> EXCLUDED
-   Every child with an event within 730 days is kept, however early the event
-   (even an event on day 0 or day 1). Only event-free children who left before
-   day 730 are removed, because their 2-year outcome is unknown.
-
+     1. patients younger than 18 years
+     2. acute promyelocytic leukemia (APL; FAB M3) excluded
    Exclusion reason (the first one that applies):
      1. Duplicate record (TARGET-21 copy)  -> from Step 7
-     2. APL (AAML0631)                     -> acute promyelocytic leukemia is a
-                                              different disease with different treatment
-     3. Age 18 or over                     -> proposal: patients younger than 18 only.
-                                              Uses age_days (not the rounded age_years):
+     2. APL (AAML0631 or FAB M3)           -> acute promyelocytic leukemia is a
+                                              different disease with different treatment.
+                                              71 children are in the APL trial AAML0631;
+                                              2 more (TARGET-20-PASTSH, TARGET-20-PATCTM)
+                                              are FAB M3 but were treated on AAML0531.
+     3. Age 18 or over                     -> uses age_days, not the rounded age_years:
                                               under 18 = age_days < 18 * 365.25 = 6,574.5
-     4. Censored before day 730            -> outcome cannot be labeled
+   Children censored before day 730 are NOT excluded here (team decision); they
+   are flagged in aml_model_table (exclusion_reason, in_model_cohort).
+   ============================================================================= */
+
+CREATE OR REPLACE VIEW v_model_all AS
+SELECT u.*,
+       CASE WHEN rn > 1                                    THEN 'Duplicate record (TARGET-21 copy)'
+            WHEN trial = 'AAML0631' OR fab_category = 'M3' THEN 'APL (AAML0631 or FAB M3)'
+            WHEN age_days >= 18 * 365.25                   THEN 'Age 18 or over'
+            ELSE ''
+       END AS exclusion_reason
+FROM v_patient_unique u;
+
+
+/* =============================================================================
+   STEP 8b  Build aml_model_table (one row per eligible child: 1,882 rows)
+   The first 22 columns have the same names and coding as aml_model_data_gdc:
+     gender            'Male' / 'Female'
+     race, ethnicity   as recorded; missing -> 'Unknown'
+     cns_disease, flt3_itd, npm1_mutation, cebpa_mutation, t8_21, inv16
+                       1 = Yes, 0 = No, NULL = unknown
+     efs_time_days     event-free survival time in days
+     first_event       Relapse, Induction failure, Death, Death without remission,
+                       Second malignant neoplasm, or Censored
+     efs_event         1 = a first event at ANY time, 0 = censored
+     marrow_blast_source, pb_blast_source
+                       spreadsheet that supplied the value (newest file first)
+   Three more columns hold the two-year outcome:
+     event_730         1    = first event ON OR BEFORE day 730
+                       0    = a later event, or censored at day 730 or later
+                       NULL = censored BEFORE day 730 (two-year outcome unknown)
+     exclusion_reason  'Censored before day 730' for those 65 children, '' otherwise
+     in_model_cohort   1 = two-year outcome known (1,817), 0 = censored early (65)
+   The 65 censored-early children are kept in the table, so the team can decide
+   later how to use them; the primary analysis uses in_model_cohort = 1.
+   cns_disease is kept for reference only; it is NOT a predictor (Step 4c).
    ============================================================================= */
 
 DROP TABLE IF EXISTS aml_model_table;
 
 CREATE TABLE aml_model_table AS
-SELECT CAST(usi AS CHAR(40))          AS patient_id,
-       CAST(patient_code AS CHAR(6))  AS patient_code,
-       CAST(trial AS CHAR(20))        AS trial,
+SELECT CAST(usi AS CHAR(40))                    AS patient_id,
+       CAST(trial AS CHAR(20))                  AS clinical_trial,
+       CAST(age_days AS UNSIGNED)               AS age_days,
+       ROUND(age_days / 365.25, 2)              AS age_years,
+       CAST(sex AS CHAR(10))                    AS gender,
+       CAST(COALESCE(race, 'Unknown') AS CHAR(60))      AS race,
+       CAST(COALESCE(ethnicity, 'Unknown') AS CHAR(60)) AS ethnicity,
+       CAST(wbc_10e3_per_ul  AS DECIMAL(10,1))  AS wbc_10e3_per_ul,
+       CAST(marrow_blast_pct AS DECIMAL(10,1))  AS marrow_blast_pct,
+       CAST(pb_blast_pct     AS DECIMAL(10,1))  AS pb_blast_pct,
+       CAST(cns_disease AS UNSIGNED)            AS cns_disease,
+       CAST(flt3_itd    AS UNSIGNED)            AS flt3_itd,
+       CAST(npm1        AS UNSIGNED)            AS npm1_mutation,
+       CAST(cebpa       AS UNSIGNED)            AS cebpa_mutation,
+       CAST(t_8_21      AS UNSIGNED)            AS t8_21,
+       CAST(inv_16      AS UNSIGNED)            AS inv16,
+       CAST(efs_days AS UNSIGNED)               AS efs_time_days,
+       CAST(first_event AS CHAR(40))            AS first_event,
+       (first_event <> 'Censored')              AS efs_event,
+       CAST(source_files AS CHAR(100))          AS source_files,
+       CAST(marrow_blast_source AS CHAR(20))    AS marrow_blast_source,
+       CAST(pb_blast_source     AS CHAR(20))    AS pb_blast_source,
 
-       -- Model 1 predictors
-       CAST(age_days AS UNSIGNED)     AS age_days,
-       ROUND(age_days / 365.25, 2)    AS age_years,
-       (age_days >= 18 * 365.25)      AS age_18_or_over,  -- 1 = excluded by the age rule
-       sex,
-       race,
-       CASE WHEN race IS NULL                         THEN 'Unknown'
-            WHEN race = 'White'                       THEN 'White'
-            WHEN race = 'Black or African American'   THEN 'Black'
-            WHEN race = 'Asian'                       THEN 'Asian'
-            ELSE 'Other' END          AS race_group,      -- small groups combined
-       ethnicity,
-       COALESCE(ethnicity, 'Unknown') AS ethnicity_group,
-
-       -- Other baseline values (optional predictors)
-       CAST(wbc_10e3_per_ul  AS DECIMAL(10,1)) AS wbc_10e3_per_ul,
-       CAST(marrow_blast_pct AS DECIMAL(10,1)) AS marrow_blast_pct,
-       CAST(cns_disease AS UNSIGNED)           AS cns_disease,     -- NOT a predictor (Step 4c)
-
-       -- Model 2 genetic markers (1 / 0 / NULL)
-       CAST(flt3_itd AS UNSIGNED) AS flt3_itd,
-       CAST(npm1     AS UNSIGNED) AS npm1,
-       CAST(cebpa    AS UNSIGNED) AS cebpa,
-       CAST(t_8_21   AS UNSIGNED) AS t_8_21,
-       CAST(inv_16   AS UNSIGNED) AS inv_16,
-
-       -- Outcome
-       first_event,
-       CAST(efs_days AS UNSIGNED) AS efs_days,
+       -- Two-year outcome (proposal: "Outcome Definition")
        CASE WHEN first_event <> 'Censored' AND efs_days <= 730 THEN 1
             WHEN efs_days >= 730                                THEN 0
-       END                        AS event_730,
-
-       -- Why a record is excluded ('' = included)
-       CASE WHEN rn > 1                                         THEN 'Duplicate record (TARGET-21 copy)'
-            WHEN trial = 'AAML0631'                             THEN 'APL (AAML0631)'
-            WHEN age_days >= 18 * 365.25                        THEN 'Age 18 or over'
-            WHEN first_event = 'Censored' AND efs_days < 730    THEN 'Censored before day 730'
+       END                                      AS event_730,
+       -- Children censored before day 730 stay in the table, flagged here
+       CASE WHEN first_event = 'Censored' AND efs_days < 730 THEN 'Censored before day 730'
             ELSE ''
-       END                        AS exclusion_reason,
-
-       -- Audit trail
-       source_files,
-       n_source_files
-FROM v_patient_unique;
+       END                                      AS exclusion_reason,
+       (first_event <> 'Censored' OR efs_days >= 730)    AS in_model_cohort
+FROM v_model_all
+WHERE exclusion_reason = '';
 
 ALTER TABLE aml_model_table ADD PRIMARY KEY (patient_id);
-ALTER TABLE aml_model_table
-ADD COLUMN in_model_cohort TINYINT AS (exclusion_reason = '') PERSISTENT;   -- 1 = primary cohort (1,818)
-
-/* -----------------------------------------------------------------------------
-   Sensitivity-analysis columns (analysis data set = 1,884 children)
-
-The 1,884 children under 18 (APL and duplicate records removed) are in two
-   groups:
-     - Primary cohort (1,818): two-year outcome known. All main results.
-     - Censored early (66): left the study event-free before day 730, so their
-       two-year outcome is unknown (event_730 is NULL). Used ONLY in the
-       sensitivity analyses, where they are assumed to have had no event.
-   This plan was fixed before any model was run, so the choice does not
-   depend on the results.
-
-   cohort_group     Readable group label for each child:
-                      'Primary cohort'                    -> exclusion_reason = ''
-                      'Censored early (sensitivity only)' -> censored before day 730
-                      NULL                                -> not in the analysis data set
-                                                             (duplicate, APL, or age 18+)
-   in_analysis_set  1 = child is in the 1,884-child analysis data set; 0 = not.
-                    Used as the filter when exporting the data for modeling.
-   event_730_sens   Outcome for the sensitivity analyses:
-                      primary cohort -> same as event_730
-                      censored early -> 0 (assumed no event by day 730)
-                    Needed because event_730 is NULL for censored-early children
-                    and a model cannot be trained on a missing label.
-   ----------------------------------------------------------------------------- */
-ALTER TABLE aml_model_table
-  ADD COLUMN cohort_group VARCHAR(40) AS (
-    CASE WHEN exclusion_reason = ''                        THEN 'Primary cohort'
-         WHEN exclusion_reason = 'Censored before day 730' THEN 'Censored early (sensitivity only)'
-    END) PERSISTENT,                                         -- NULL = not in the analysis data set
-  ADD COLUMN in_analysis_set TINYINT AS (
-    exclusion_reason IN ('', 'Censored before day 730')) PERSISTENT,   -- 1 = the 1,884
-  ADD COLUMN event_730_sens TINYINT AS (
-    CASE WHEN exclusion_reason = ''                        THEN event_730
-         WHEN exclusion_reason = 'Censored before day 730' THEN 0      -- assumed no event
-    END) PERSISTENT;
 
 
 /* =============================================================================
-   CHECKS on the model table
+   CHECKS
    ============================================================================= */
 
--- C1. Records per exclusion step
+-- C1. Records per exclusion step (all 2,114 records)
 SELECT IF(exclusion_reason = '', 'Included', exclusion_reason) AS step,
        COUNT(*) AS records
-FROM aml_model_table
+FROM v_model_all
 GROUP BY step
 ORDER BY records DESC;
--- Expected: Included 1,818; Age 18 or over 137; APL 71; Censored before day 730 66;
+-- Noted: Included 1,882; Age 18 or over 137; APL (AAML0631 or FAB M3) 73;
 --           Duplicate record 22.   (Total 2,114)
 -- Cohort flow:
---   2,144 records
---   -> 2114  (-30 records with no data eliminated)
+--   2,144 patient IDs
+--   -> 2,114 (-30 IDs with no clinical data)
 --   -> 2,092 (-22 duplicate TARGET-21 copies)
---   -> 2,021 (-71 APL)
---   -> 1,884 (-137 aged 18 or over)
---   -> 1,818 (-66 censored before day 730)  = MODEL COHORT
+--   -> 2,019 (-73 APL: 71 in AAML0631 + 2 FAB M3 in AAML0531)
+--   -> 1,882 (-137 aged 18 or over)  = aml_model_table
 -- (138 non-APL records are 18 or over; 1 of them is a TARGET-21 duplicate,
 --  already counted under "Duplicate record".)
 
 
--- C2. Model cohort and outcome by trial
-SELECT trial,
-       SUM(exclusion_reason = 'Age 18 or over')          AS age_18_or_over,
+-- C2. Rows and outcomes by trial
+SELECT clinical_trial,
+       COUNT(*)                                          AS children,
+       SUM(event_730 = 1)                                AS event_by_730,
+       SUM(event_730 = 0)                                AS no_event_by_730,
        SUM(exclusion_reason = 'Censored before day 730') AS censored_before_730,
-       SUM(in_model_cohort)                              AS model_cohort,
-       SUM(in_model_cohort AND event_730 = 1)            AS events_730,
-       SUM(in_model_cohort AND event_730 = 0)            AS no_event,
-       ROUND(100 * SUM(in_model_cohort AND event_730 = 1) / SUM(in_model_cohort), 1) AS event_rate_pct
+       SUM(in_model_cohort)                              AS in_model_cohort,
+       ROUND(100 * SUM(event_730 = 1) / SUM(in_model_cohort), 1) AS event_rate_pct,
+       SUM(efs_event = 1)                                AS event_any_time
 FROM aml_model_table
-WHERE exclusion_reason NOT IN ('Duplicate record (TARGET-21 copy)', 'APL (AAML0631)')
-GROUP BY trial WITH ROLLUP;
+GROUP BY clinical_trial WITH ROLLUP;
 
 
--- C2b. Analysis data set (1,884) by group
-SELECT cohort_group,
-       COUNT(*)               AS children,
-       SUM(event_730_sens)    AS events_730,
-       SUM(event_730_sens = 0) AS no_event,
-       MIN(efs_days)          AS min_follow_up_days,
-       MAX(efs_days)          AS max_follow_up_days
-FROM aml_model_table
-WHERE in_analysis_set = 1
-GROUP BY cohort_group WITH ROLLUP;
--- Expected:
---   Primary cohort                       1,818  944 events  874 no event
---   Censored early (sensitivity only)       66    0 events   66 no event (0-723 days)
---   Total                                1,884  944 events  940 no event (50.1%)
--- Censored early by trial: AAML1031 46, AAML0531 17, AAML03P1 3, CCG2961 0.
--- Note: 2 of the 66 (TARGET-20-PAVHML, TARGET-20-PAVYKS) have 0 days of follow-up.
 
-
--- C3. Events within 730 days are never excluded for missing follow-up
---     Every record with an event on or before day 730 is either in the cohort or
---     excluded ONLY for being a duplicate, APL, or 18 or over.
+-- C3. Every event within 730 days is kept
 SELECT IF(exclusion_reason = '', 'Included', exclusion_reason) AS step,
        COUNT(*) AS records_with_event_by_day_730
-FROM aml_model_table
-WHERE event_730 = 1
+FROM v_model_all
+WHERE first_event <> 'Censored' AND efs_days <= 730
 GROUP BY step;
--- Expected: no row says "Censored before day 730".
+-- Noted: Included 944; Age 18 or over 63; Duplicate record 18; APL 8.
+--           Only duplicates, APL and age 18+ remove an early event.
 
 
--- C4. Missing values in the model cohort
-SELECT SUM(age_years IS NULL)        AS age,
-       SUM(sex IS NULL)              AS sex,
-       SUM(race IS NULL)             AS race_unknown,
-       SUM(ethnicity IS NULL)        AS ethnicity_unknown,
+-- C4. Missing values in aml_model_table (1,882 children)
+SELECT SUM(age_days IS NULL)         AS age,
+       SUM(gender IS NULL)           AS gender,
+       SUM(race = 'Unknown')         AS race_unknown,
+       SUM(ethnicity = 'Unknown')    AS ethnicity_unknown,
        SUM(wbc_10e3_per_ul IS NULL)  AS wbc,
-       SUM(marrow_blast_pct IS NULL) AS blasts,
+       SUM(marrow_blast_pct IS NULL) AS marrow_blasts,
+       SUM(pb_blast_pct IS NULL)     AS pb_blasts,
        SUM(flt3_itd IS NULL)         AS flt3_itd,
-       SUM(npm1 IS NULL)             AS npm1,
-       SUM(cebpa IS NULL)            AS cebpa,
-       SUM(t_8_21 IS NULL)           AS t_8_21,
-       SUM(inv_16 IS NULL)           AS inv_16
-FROM aml_model_table
-WHERE in_model_cohort = 1;
--- race_unknown = 151, ethinicity_unknown = 59, blasts = 125, flt3_itd = 2, npm1=14, cebpa =10, t_8_21 = 56, inv_16 = 55
+       SUM(npm1_mutation IS NULL)    AS npm1,
+       SUM(cebpa_mutation IS NULL)   AS cebpa,
+       SUM(t8_21 IS NULL)            AS t8_21,
+       SUM(inv16 IS NULL)            AS inv16
+FROM aml_model_table;
+-- Noted: age 0, gender 0, race_unknown 161, ethnicity_unknown 65, wbc 3,
+--           marrow_blasts 131, pb_blasts 26, flt3_itd 2, npm1 14, cebpa 10,
+--           t8_21 61, inv16 60.
 
 
 -- C5. The age-rounding case (why age is filtered on age_days)
-SELECT patient_id, age_days, age_years, exclusion_reason
+SELECT patient_id, age_days, age_years
 FROM aml_model_table
-WHERE age_years >= 18 AND age_days < 18 * 365.25;
--- Result: TARGET-20-PANDIX, 6,573 days = 17.996 years, shown as age_years 18.00.
---         It is under 18, so it is NOT excluded for age.
+WHERE age_years >= 18;
+-- Noted: TARGET-20-PANDIX, 6,573 days = 17.996 years, shown as age_years 18.00.
+--           It is under 18, so it is kept.
+
+
+-- C6. Column names 
+SELECT COLUMN_NAME FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'aml_model_table'
+ORDER BY ORDINAL_POSITION;
+--  25 columns: patient_id, clinical_trial, age_days, age_years, gender,
+--   race, ethnicity, wbc_10e3_per_ul, marrow_blast_pct, pb_blast_pct, cns_disease,
+--   flt3_itd, npm1_mutation, cebpa_mutation, t8_21, inv16, efs_time_days,
+--   first_event, efs_event, source_files, marrow_blast_source, pb_blast_source,
+--   event_730, exclusion_reason, in_model_cohort
+
 
 
 /* =============================================================================
-   OPEN DECISIONS FOR THE TEAM
-   [x] Age limit: under 18 only (proposal) -> 1,818 children.
-   [x] Censored before day 730 excluded from the primary cohort; every event
-       within 730 days kept (proposal).
-   [x] Analysis data set = 1,884 children under 18: 1,818 primary cohort +
-       66 censored early, used only in sensitivity analyses (decided before modeling).
+   USING THE TABLE
+   Export aml_model_table as CSV (1,882 rows) and load it into Python.
+     Primary analysis   in_model_cohort = 1 (1,817 children), outcome event_730
+     Censored early     in_model_cohort = 0 (65 children), event_730 is NULL
+   ============================================================================= */
+
+SELECT * FROM aml_model_table;
+
+
+/* =============================================================================
+   DECISIONS
+   [x] Age limit: under 18 only (proposal).
+   [x] APL = trial AAML0631 OR FAB M3 (73 children; proposal: "APL; FAB M3 excluded").
+   [x] Duplicate TARGET-21 copies removed (22).
+   [x] Children censored before day 730 kept in the table (65), flagged by
+       exclusion_reason and in_model_cohort = 0; event_730 is NULL for them.
+   [x] Column names match aml_model_data_gdc, plus event_730, exclusion_reason,
+       in_model_cohort.
    [ ] CNS disease: agree not to use it (96% "Yes" in AAML1031).
-   [ ] Model 1: age, sex, race, ethnicity only, or also WBC and marrow blast %?
-       (blast % is missing for some children; see C4)
+   [ ] Model 1: age, sex, race, ethnicity only, or also WBC and blast %?
    [ ] Trial: include it or adjust for it (event rates differ by trial; see C2).
 
    References
