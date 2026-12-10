@@ -38,9 +38,9 @@ The notebook covers:
 ---
 
 ## 4. Pipeline Architecture (17 Sequential Cells)
-1. **Environment & Database Connection (Cells 1–2):** Imports libraries and connects to MySQL using interactive `getpass()` credentials (no hardcoded passwords).
+1. **Environment & Database Connection (Cells 1–2):** Imports libraries and connects to MySQL using interactive `getpass()` credentials .
 2. **Cohort Verification & Trial Crosstab (Cells 3–4):** Confirms the `1,882` total / `1,817` primary / `65` early-censored breakdown across trials and verifies `event_730` vs. `event_2y`.
-3. **Leak-Free Split & Preprocessing (Cells 5–8):** Performs a stratified 80/20 split, generates training-set EDA distributions and missingness plots, imputes continuous gaps strictly using training-set medians (`age_days = 3262.0`, `wbc_10e3_per_ul = 28.5`, `marrow_blast_pct = 69.1`, `pb_blast_pct = 44.0`), and encodes features (`6` Clinical vs. `21` Clinical + Genetics).
+3. **Split & Preprocessing (Cells 5–8):** Performs a stratified 80/20 split, generates training-set EDA distributions and missingness plots, imputes continuous gaps strictly using training-set medians (`age_days = 3262.0`, `wbc_10e3_per_ul = 28.5`, `marrow_blast_pct = 69.1`, `pb_blast_pct = 44.0`), and encodes features (`6` Clinical vs. `21` Clinical + Genetics).
 4. **Baseline 5-Fold Stratified Cross-Validation (Cells 9–10):** Evaluates Decision Tree, Logistic Regression (with `StandardScaler`), and Random Forest before tuning.
 5. **RFE & `GridSearchCV` Hyperparameter Tuning (Cells 11–13):** Wraps `RFE` and each classifier inside a `Pipeline` so feature selection and scaling occur strictly inside each training fold.
 6. **Held-Out Test Evaluation & Paired Bootstrap (Cells 14–16):** Evaluates all six tuned models plus a Majority-Class benchmark on the `364` test patients and computes `1,000`-iteration paired bootstrap 95% confidence intervals for AUROC and Balanced Accuracy gains.
@@ -69,4 +69,4 @@ The notebook covers:
 
 ## 6. How to Run
 1. **Requirements:** Python 3.9+, `numpy`, `pandas`, `scikit-learn`, `matplotlib`, `mysql-connector-python` (or `PyMySQL` / `MySQLdb`), and access to the IU MySQL server (`I501_Fall2026_rshirad_group04_db`).
-2. **Execution:** Open `TARGET_AML_modeling_Srujini.ipynb` in JupyterLab / JupyterHub, run cells sequentially from **Cell 1 to Cell 17**, and enter your MySQL username and password when prompted in Cell 2.
+2. **Execution:** Open `TARGET_AML_modeling.ipynb` in JupyterHub, run cells sequentially from **Cell 1 to Cell 17**, and enter your MySQL username and password when prompted in Cell 2.
