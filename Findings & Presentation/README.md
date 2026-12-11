@@ -27,6 +27,6 @@ Adding genetic markers improved both held-out metrics for all three classifiers.
 
 - Study design, predictor definitions, and evaluation procedure. [Project README](../README.md)
 - Cohort characteristics, outcome distributions, and exploratory figures. [Descriptive analysis](../03_Descriptive_Analysis/)
-- Full test metrics, ROC curves, and confusion matrices in the modeling notebook. [Main Code](../Main%20Code/python/)
+- Full test metrics, ROC curves, and confusion matrices in the modeling notebook. [Main modeling notebook](../Main%20Code/python/TARGET_AML_Modeling.ipynb)
 
 Presentation slides have yet to be added to this folder.

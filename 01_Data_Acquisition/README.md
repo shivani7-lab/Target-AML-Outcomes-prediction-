@@ -6,7 +6,7 @@ The TARGET initiative was established to support research into the molecular cha
 ## Overview
 - **Extraction scope:** Retrieved open-access clinical data from the NCI Genomic Data Commons (GDC) for the TARGET-AML project and imported the source files into the group's MariaDB database.
 - **Purpose:** To consolidate the source datasets in a centralized relational database, enabling systematic exploration, validation, and integration using SQL.
-- **Subsequent stage:** Data cleaning, reconciliation of overlapping patient records, and construction of the analytical dataset are performed in `02_Data_preparation`.
+- **Subsequent stage:** Data cleaning, reconciliation of overlapping patient records, and construction of the analytical dataset are performed in [data preparation](../02_Data_Preparation/).
 
 
 ## 2. Data Source and Scope
@@ -54,7 +54,7 @@ Five clinical supplement spreadsheets were retrieved from the TARGET-AML project
 
 The TARGET-AML dataset includes clinical and molecular information from pediatric AML studies conducted through COG clinical trials (Bolouri et al., 2018).
 
-These five files represent different study subsets and data collections rather than five independent patient populations. Consequently, the records are not simply appended together. Patient-level integration and reconciliation of overlapping records are performed during `02_Data_preparation`.
+These five files represent different study subsets and data collections rather than five independent patient populations. Consequently, the records are not simply appended together. Patient-level integration and reconciliation of overlapping records are performed during [data preparation](../02_Data_Preparation/).
 
 ### 3.2 GDC Clinical Files (Outcome Validation)
 
@@ -81,7 +81,7 @@ The source files were imported using phpMyAdmin. The following steps were applie
 
 **Database:** `I501_Fall2026_rshirad_group04_db`
 
-**Data integrity principle:** The imported raw tables are retained as source-level records and are not modified during subsequent cleaning. All transformations, standardization, and reconciliation are performed through SQL views and the final analytical table in `02_Data_preparation`.
+**Data integrity principle:** The imported raw tables are retained as source-level records and are not modified during subsequent cleaning. All transformations, standardization, and reconciliation are performed through SQL views and the final analytical table in [data preparation](../02_Data_Preparation/).
 
 ## 5. Tools and Technical Environment
 
@@ -96,7 +96,7 @@ The source files were imported using phpMyAdmin. The following steps were applie
 
 ## 6. Output and Handoff
 
-The extraction stage produced six raw database tables, consisting of five clinical supplement tables and one follow-up table.
+The current preparation SQL reads the five clinical supplement tables and the `follow_up` validation table. The GDC `clinical` file is listed above as a demographic reference.
 
 | Output | Description |
 |---|---|
@@ -109,7 +109,7 @@ The extraction stage produced six raw database tables, consisting of five clinic
 
 The resulting database tables serve as inputs to:
 
-`02_Data_preparation/TARGET_AML_model_table_analysis.sql`
+[Data preparation SQL](../02_Data_Preparation/sql/TARGET_AML_model_table_analysis.sql)
 
 The next stage focuses on:
 
@@ -143,7 +143,7 @@ This separation maintains the traceability of the original source data and ensur
 ## 9. Limitations of the Source Data
 * **Retrospective:** The data was collected for the original trials, not for this question.
 * **Treatment eras:** The trials span several years, and treatment changed between them, which can change how predictors relate to outcomes.
-* **Inconsistent fields:** Some values are missing or recorded differently across files (for example CNS status). These are handled in `02_Data_preparation`.
+* **Inconsistent fields:** Some values are missing or recorded differently across files (for example CNS status). These are handled in [data preparation](../02_Data_Preparation/).
 * **Open-access subset:** Only open-access clinical fields are used; detailed genomic data is controlled-access and not included.
 ---
 
