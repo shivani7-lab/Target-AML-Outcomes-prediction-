@@ -4,76 +4,56 @@ INFO-I501, Fall 2026, Group 04.
 
 ## Research question
 
-Does a child with acute myeloid leukemia (AML) have a **first event within two years
-(730 days) of diagnosis**? A first event is relapse, induction failure, death, death
-without remission, or a second malignant neoplasm.
+Do diagnostic genetic markers improve prediction of a **first event within 730 days of diagnosis** in children with acute myeloid leukemia (AML)? A first event includes relapse, induction failure, death, death without remission, or a second malignant neoplasm.
 
-| Model | Predictors |
-|---|---|
-| Model 1 (baseline) | Age, sex, race, ethnicity |
-| Model 2 (genetic) | Model 1 + FLT3-ITD, NPM1, CEBPA, t(8;21), inv(16) |
+The [main modeling notebook](Main%20Code/python/TARGET_AML_Modeling.ipynb) is the reference for the cohort, model implementation, and results.
 
-## Repository contents
+## Data and cohort
 
-| Path | What it is |
-|---|---|
-| `sql/TARGET_AML_model_table_analysis.sql` | Full data-preparation trail: explore the raw files, clean and merge them, and build the model table `aml_model_table`, with checks |
-| `results/README.md` | Output of every query and check in the SQL script (summary counts only) |
+The study uses clinical supplement data from the [NCI Genomic Data Commons TARGET-AML project](https://portal.gdc.cancer.gov/projects/TARGET-AML). The cohort includes children under 18 from trials AAML03P1, AAML0531, AAML1031, and CCG2961, after removing duplicate patient records and excluding acute promyelocytic leukemia (APL), including FAB M3 cases.
 
-## Data
+| Two-year outcome | Children |
+| --- | ---: |
+| First event by day 730 | 944 |
+| Known to be event-free through day 730 | 873 |
+| Censored before day 730 with no observed event | 65 |
+| **Total eligible** | **1,882** |
 
-All data is open-access from the NCI **Genomic Data Commons (GDC)**, project
-**TARGET-AML**: <https://portal.gdc.cancer.gov/projects/TARGET-AML>.
-No data files are stored in this repository. To reproduce the analysis, download:
+The notebook checks that its outcome labels match the SQL column `event_730`. The 65 early-censored children are included in descriptive summaries. Their two-year status is unknown, so the binary models use the **1,817** children with known outcomes.
 
-1. The five TARGET-AML clinical spreadsheets (GDC Data Portal, TARGET-AML project,
-   "Clinical Supplement" files):
-   - `TARGET_AML_ClinicalData_LowDepthRNAseq_20230720`
-   - `TARGET_AML_ClinicalData_Validation_20230720`
-   - `TARGET_AML_ClinicalData_Discovery_20230720`
-   - `TARGET_AML_ClinicalData_AML1031_20230720`
-   - `TARGET_AML_ClinicalData_AAML1031_AAML0631_additionalCases`
-2. The GDC clinical files `clinical.tsv` and `follow_up.tsv` (used only to validate the
-   outcome).
+## Modeling and evaluation
 
-## How to run
+| Feature set | Predictors |
+| --- | --- |
+| Clinical | Age at diagnosis, recorded sex, white blood cell count, bone marrow blast percentage, and peripheral blood blast percentage |
+| Clinical + Genetics | The same clinical predictors plus FLT3-ITD, NPM1, CEBPA, t(8;21), and inv(16), with a separate missing indicator for each marker |
 
-Requirements: MariaDB 10.11 (or MySQL 8) with phpMyAdmin or any SQL client.
+The notebook compares decision tree, logistic regression, and random forest classifiers against a majority-class benchmark. It uses a stratified 80/20 split with **1,453 training** and **364 held-out test** patients.
 
-1. **Import the data.** Save the first sheet of each spreadsheet as CSV and import it into
-   the database with these table names: `target_aml_lowdepth`, `target_aml_validation`,
-   `target_aml_discovery`, `target_aml_aaml1031`, `target_aml_additional`. Import
-   `follow_up.tsv` as `follow_up` (tab-separated). Convert column names to lowercase
-   snake_case on import (for example "TARGET USI" → `target_usi`, "t(8;21)" → `t_8_21`).
-2. **Run the script** `sql/TARGET_AML_model_table_analysis.sql` from top to bottom
-   (phpMyAdmin: select the database, open the **SQL** tab, paste, **Go**). Steps 1–7
-   create views that depend on each other, so run them in order. Step 8 creates the
-   table `aml_model_table`. The raw tables are never changed.
-3. **Check the results.** The checks C1–C5 at the end of the script should
-   match `results/README.md` (for example C1: 1,818 included, 2,114 in total).
-4. **Export the modeling data.** Run the final query in the script ("USING THE TABLE")
-   and export the result as CSV (1,884 rows) for the models in Python.
+1. Within the training set, run 10 repeated stratified 80/20 fitting and validation splits. Both feature sets use the same patient splits.
+2. In each repeat, learn continuous-variable imputation medians and scaling parameters from the fitting subset and apply them to validation data.
+3. For each feature set and classifier, choose among cutoffs of 0.35, 0.50, and 0.65 based on mean validation Youden's J (sensitivity + specificity minus 1).
+4. Refit preprocessing and models on the full training set and evaluate on the held-out test set using the selected cutoffs.
 
-## Cohort
+## Held-out results
 
-```
-2,698 spreadsheet rows -> 2,144 patient IDs -> 2,114 with data -> 2,092 unique children
--> 2,021 without APL -> 1,884 under 18 (analysis data set)
--> 1,818 with a known two-year outcome (primary cohort)
-```
+The table summarizes the saved run in the main notebook. All six models selected a cutoff of 0.50.
 
-| Analysis | Children | Outcome column | Filter |
-|---|---|---|---|
-| Primary | 1,818 | `event_730` | `in_model_cohort = 1` |
-| Sensitivity 1 | 1,884 | `event_730_sens` | all rows (66 censored-early children counted as no event) |
-| Sensitivity 2 | 1,843 | `event_730_sens` | primary cohort + children censored after at least 365 days |
+| Classifier | Clinical AUROC | Clinical + Genetics AUROC | Clinical balanced accuracy | Clinical + Genetics balanced accuracy |
+| --- | ---: | ---: | ---: | ---: |
+| Decision tree | 0.535 | 0.546 | 0.535 | 0.546 |
+| Logistic regression | 0.565 | **0.654** | 0.539 | **0.623** |
+| Random forest | 0.571 | 0.631 | 0.539 | 0.589 |
 
-Exclusions, in order: 22 TARGET-21 copies of TARGET-20 children, 71 children with acute
-promyelocytic leukemia (AAML0631), 137 children aged 18 or over, and 66 children censored
-event-free before day 730 (kept only for the sensitivity analyses). Every child with a
-first event within 730 days is kept. In the primary cohort, 944 of 1,818 children (51.9%)
-had a first event by day 730.
+The majority-class benchmark scored 0.500 on both metrics. Logistic regression had the largest observed AUROC gain from adding genetics (+0.089). The [modeling notebook](Main%20Code/python/TARGET_AML_Modeling.ipynb) contains the full test metrics, validation summaries, ROC panels, and confusion matrices.
 
-## Author
+## Repository and run instructions
+
+1. **Acquire and import the data.** Follow the [data acquisition guide](01_Data_Acquisition/README.md) for the five TARGET-AML clinical supplements, the GDC validation files, and the database import conventions.
+2. **Prepare the modeling table.** In MySQL or MariaDB, run the [data preparation SQL](02_Data_Preparation/sql/TARGET_AML_model_table_analysis.sql) in order to build `aml_model_table`. Compare cohort counts with the [saved SQL checks](02_Data_Preparation/outputs/sql_output.md).
+3. **Run the main notebook.** Use a Jupyter environment with NumPy, pandas, Matplotlib, SciPy, scikit-learn, and `mysqlclient` (imported as `MySQLdb`). Open the [modeling notebook](Main%20Code/python/TARGET_AML_Modeling.ipynb) and run the cells in order. The notebook reads directly from `aml_model_table` in the group MySQL database and prompts for credentials. If you built the table in another database, update the connection settings to match your environment.
+4. **Explore the descriptive results.** See the [descriptive analysis notebook](03_Descriptive_Analysis/Python/TARGET_AML_descriptive_analysis.ipynb) and its [saved findings](03_Descriptive_Analysis/Findings/README.md).
+
+## Authors
 
 Shivani Goel (goelshiv@iu.edu), Neeraj Kumar Meka (mekaneerajkumar@gmail.com), Srujini Dantuluri (dantulurisrujini@gmail.com)
