@@ -51,8 +51,10 @@ The majority-class benchmark scored 0.500 on both metrics. Logistic regression h
 
 1. **Acquire and import the data.** Follow the [data acquisition guide](01_Data_Acquisition/README.md) for the five TARGET-AML clinical supplements, the GDC validation files, and the database import conventions.
 2. **Prepare the modeling table.** In MySQL or MariaDB, run the [data preparation SQL](02_Data_Preparation/sql/TARGET_AML_model_table_analysis.sql) in order to build `aml_model_table`. Compare cohort counts with the [saved SQL checks](02_Data_Preparation/outputs/sql_output.md).
-3. **Run the main notebook.** Use a Jupyter environment with NumPy, pandas, Matplotlib, SciPy, scikit-learn, and `mysqlclient` (imported as `MySQLdb`). Open the [modeling notebook](Main%20Code/python/TARGET_AML_Modeling.ipynb) and run the cells in order. The notebook reads directly from `aml_model_table` in the group MySQL database and prompts for credentials. If you built the table in another database, update the connection settings to match your environment.
+3. **Run the main notebook.** Use a Jupyter environment with NumPy, pandas, Matplotlib, SciPy, scikit-learn, and `mysqlclient` (imported as `MySQLdb`). Open the [modeling notebook](Main%20Code/python/TARGET_AML_Modeling.ipynb) and run the cells in order. The notebook reads from `aml_model_table` and prompts for credentials. Set the host and database for your environment in the connection cell. See the [notebook run guide](Main%20Code/python/readme.md).
 4. **Explore the descriptive results.** See the [descriptive analysis notebook](03_Descriptive_Analysis/Python/TARGET_AML_descriptive_analysis.ipynb) and its [saved findings](03_Descriptive_Analysis/Findings/README.md).
+
+5. **Review the results.** See the [model comparison](06_Model_Comparison/) and [findings and presentation summary](Findings%20%26%20Presentation/README.md).
 
 ## Authors
 

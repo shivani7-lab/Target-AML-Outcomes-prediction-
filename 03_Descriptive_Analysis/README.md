@@ -1,23 +1,7 @@
 # Descriptive Analysis
 
-## Overview
-* **What:** Summarized cohort characteristics, clinical features, genetic markers, outcomes, and missing data.
-* **Why:** To understand the dataset and identify patterns for later feature selection and modeling.
+The [descriptive notebook](Python/TARGET_AML_descriptive_analysis.ipynb) uses `aml_model_table` to check data quality, summarize missingness and predictor distributions, compare event rates across trials, and describe the 65 children whose two-year outcomes are unknown.
 
-## Outcome Definition (`event_730`)
-* **Definition:** First recorded event on or before day 730.
-* **Cohort Breakdown ($N = 1,882$):**
-  * **Known Status ($n = 1,817$):** 944 events vs. 873 no events by day 730.
-  * **Censored ($n = 65$):** Censored early and excluded from the binary comparison.
+The full cohort includes 1,882 children. Of the 1,817 with known outcomes, 944 had an event by day 730 and 873 remained event-free through day 730.
 
-## Methodology
-* **Exploratory Methods:** Performed univariate distributions, missingness checks, event-rate comparisons, Spearman correlations, and genetic marker co-occurrence analysis.
-
-## Tools & Environment
-* **Language & Environment:** Python, Jupyter Notebook
-* **Libraries:** `MySQLdb`, `pandas`, `NumPy`, `Matplotlib`, and `SciPy`
-
-## Findings
-* *Add key cohort trends, notable clinical/genetic associations, or missingness takeaways here.*
-
-> **Caution:** Results are exploratory and unadjusted; they do not establish causation or independent predictive value.
+See the [descriptive findings](Findings/README.md) and [figure index](Figures/readme.md). The descriptive notebook treats recorded 0% marrow blasts as missing and explores WBC on a log scale. For the preprocessing used to train models, see the [main modeling notebook](../Main%20Code/python/TARGET_AML_Modeling.ipynb).

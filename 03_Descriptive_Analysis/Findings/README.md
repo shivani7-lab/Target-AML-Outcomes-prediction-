@@ -1,4 +1,4 @@
-# Descriptive Analysis: Findings
+# Descriptive Analysis Findings
 
 **Notebook:** [`../Python/TARGET_AML_descriptive_analysis.ipynb`](../Python/TARGET_AML_descriptive_analysis.ipynb)
 **Figures:** [`../Figures/`](../Figures/)
@@ -47,7 +47,7 @@
 
 - **Little is missing.** No predictor is missing for more than 9% of children.
 - Bone marrow blasts include the 7 values of 0% set to missing.
-- **Plan:** fill missing numbers with the **training-set median**; keep **"Unknown"** as its own category for race, ethnicity and the genetic markers. A missing genetic test is never treated as negative.
+- The tables distinguish missing genetic test results from recorded negatives. See the main notebook for model preprocessing.
 
 ## 3. The outcome
 
@@ -72,11 +72,11 @@
 | All | 1,817 | 944 | 52.0% | 49.6–54.3% |
 
 - **CCG2961, the oldest trial, stands out:** about 3 in 4 children had an event, against about 1 in 2 in the others.
-- **This is not luck.** If CCG2961 had the overall rate, about 34 events would be expected; seeing 50 or more would happen only about **6 times in 100,000 (p ≈ 0.00006)**. It most likely reflects older treatment.
+- **Exploratory binomial comparison.** At the overall event rate, about 34 events would be expected; seeing 50 or more would happen only about **6 times in 100,000 (p ≈ 0.00006)**. Trial and treatment era differ, and the descriptive comparison cannot establish the cause of the difference.
 
 ![Binomial check for CCG2961](../Figures/binomial_pmf_ccg2961.png)
 
-- **Trial is not a predictor** in Model 1 or Model 2, because a new patient is not on one of these trials. Because it affects the outcome, it is checked in a **sensitivity analysis** (both models run again with trial added).
+- **Trial is not a predictor** in Model 1 or Model 2, because a new patient is not on one of these trials. The notebook describes the trial differences. A trial-adjusted sensitivity analysis remains follow-up work.
 
 ![Outcome by trial](../Figures/outcome_by_trial.png)
 
@@ -94,7 +94,7 @@ Known-outcome cohort (n = 1,817):
 | Peripheral blood blasts (%) | 43 (12–73) | 43.7 (31.9) | 0.10 | −1.37 | 0 |
 
 - **Age has two peaks**: infants and toddlers (0–2.5 years) and teenagers (12–18 years). The mean and median fall in the dip between them, so they don't describe a typical child well. Age groups or a non-linear age term may fit better.
-- **WBC is strongly right-skewed**: most children have a low or moderate count, and a few have very high counts (up to 918.5). The high values are real and are kept. On the **log10 scale** it is almost symmetric (skewness 2.75 → −0.13), so **log10(WBC)** is used in the models.
+- **WBC is strongly right-skewed**: most children have a low or moderate count, and a few have very high counts (up to 918.5). The high values are real and are kept. On the **log10 scale** it is almost symmetric (skewness 2.75 → −0.13), The log-scale plot is exploratory. The main notebook uses WBC on its original scale before standardization.
 
 ![WBC on a log scale](../Figures/wbc_log10_histograms.png)
 
@@ -123,22 +123,10 @@ These children left follow-up event-free before two years, so their outcome is u
 - slightly **more often male** (58.5% vs 52.3%),
 - mostly from **AAML1031** (46 of 65, 70.8%), the newest trial, with shorter follow-up (median 162 days).
 
-Leaving them out may **slightly overstate the event rate**, but they are only 3.5% of the children. They are used in **sensitivity analyses**.
+These children make up 3.5% of the eligible cohort. Their outcomes at two years are unknown. The descriptive notebook compares their characteristics with those of the known-outcome cohort.
 
 Leaving them out also hardly changes any predictor: percentages differ by at most 0.7 points, and medians and shapes are almost identical between the 1,882 and the 1,817 children.
 
-## 7. What this means for the models
+## 7. Modeling handoff
 
-| Decision | Reason |
-|---|---|
-| Use the 1,817 children with a known outcome | 65 censored children have no outcome; they barely change the data |
-| No special handling for class imbalance | 52% vs 48% |
-| Use **log10(WBC)** | WBC is strongly right-skewed; log10 makes it almost symmetric |
-| Consider age groups or a non-linear age term | Age has two peaks |
-| Treat marrow blasts of 0% as missing | Not plausible at AML diagnosis |
-| Keep marrow blasts below 20% and blood blasts of 0% | Clinically plausible |
-| Fill missing values using the training set only | Avoids data leakage |
-| Keep "Unknown" as its own category | A missing genetic test is not a negative result |
-| Check trial in a sensitivity analysis | CCG2961's event rate is much higher (75.8%) |
-
-Comparisons by outcome, relationships between predictors, Table 1 and the choice of model features are in the feature-selection step ([`04_Feature_Selection`](../../04_Feature_Selection/)).
+For the final feature sets, preprocessing, and held-out results, see the [main modeling notebook](../../Main%20Code/python/TARGET_AML_Modeling.ipynb).
