@@ -25,27 +25,27 @@ The notebook checks that its outcome labels match the SQL column `event_730`. Th
 
 | Feature set | Predictors |
 | --- | --- |
-| Clinical | Age at diagnosis, recorded sex, white blood cell count, bone marrow blast percentage, and peripheral blood blast percentage |
+| Clinical | Age at diagnosis, white blood cell count, bone marrow blast percentage, and peripheral blood blast percentage |
 | Clinical + Genetics | The same clinical predictors plus FLT3-ITD, NPM1, CEBPA, t(8;21), and inv(16), with a separate missing indicator for each marker |
 
 The notebook compares decision tree, logistic regression, and random forest classifiers against a majority-class benchmark. It uses a stratified 80/20 split with **1,453 training** and **364 held-out test** patients.
 
 1. Within the training set, run 10 repeated stratified 80/20 fitting and validation splits. Both feature sets use the same patient splits.
-2. In each repeat, learn continuous-variable imputation medians and scaling parameters from the fitting subset and apply them to validation data.
-3. For each feature set and classifier, choose among cutoffs of 0.35, 0.50, and 0.65 based on mean validation Youden's J (sensitivity + specificity minus 1).
+2. In each repeat, learn continuous-variable imputation medians and scaling parameters from the fitting subset and apply them to validation data. Tune tree depth and the polynomial degree of the clinical inputs for logistic regression using mean validation AUROC.
+3. For each feature set and classifier, choose among 41 cutoffs from 0.30 to 0.70 in steps of 0.01 based on mean validation Youden's J (sensitivity + specificity minus 1).
 4. Refit preprocessing and models on the full training set and evaluate on the held-out test set using the selected cutoffs.
 
 ## Held-out results
 
-The table summarizes the saved run in the main notebook. All six models selected a cutoff of 0.50.
+The table summarizes the saved run in the main notebook.
 
 | Classifier | Clinical AUROC | Clinical + Genetics AUROC | Clinical balanced accuracy | Clinical + Genetics balanced accuracy |
 | --- | ---: | ---: | ---: | ---: |
-| Decision tree | 0.535 | 0.546 | 0.535 | 0.546 |
-| Logistic regression | 0.565 | **0.654** | 0.539 | **0.623** |
-| Random forest | 0.571 | 0.631 | 0.539 | 0.589 |
+| Decision tree | 0.543 | 0.636 | 0.558 | 0.593 |
+| Logistic regression | 0.578 | 0.660 | 0.540 | **0.638** |
+| Random forest | 0.582 | **0.665** | 0.559 | 0.621 |
 
-The majority-class benchmark scored 0.500 on both metrics. Logistic regression had the largest observed AUROC gain from adding genetics (+0.089). The [modeling notebook](Main%20Code/python/TARGET_AML_Modeling.ipynb) contains the full test metrics, validation summaries, ROC panels, and confusion matrices.
+The majority-class benchmark scored 0.500 on both metrics. Adding genetics improved both metrics for all three classifiers. Clinical + genetics random forest had the highest AUROC (0.665), and clinical + genetics logistic regression had the highest balanced accuracy (0.638). The decision tree showed the largest observed AUROC gain (+0.093, using the displayed values). The [modeling notebook](Main%20Code/python/TARGET_AML_Modeling.ipynb) contains the full test metrics, validation summaries, ROC panels, and confusion matrices.
 
 ## Repository and run instructions
 

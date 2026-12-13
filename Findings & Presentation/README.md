@@ -12,16 +12,16 @@ The eligible cohort included 1,882 children across four trials. Of these, 944 ha
 
 ## Held-out results
 
-The saved modeling analysis compared clinical predictors alone with the same predictors plus five diagnostic genetic markers. AUROC measures how well the models rank children who had an event above children who remained event-free. Balanced accuracy averages sensitivity and specificity at the selected cutoff.
+The saved modeling analysis compared clinical predictors alone with the same four predictors plus five diagnostic genetic markers. AUROC measures how well the models rank children who had an event above children who remained event-free. Balanced accuracy averages sensitivity and specificity at the selected cutoff.
 
 | Classifier | Clinical AUROC | Clinical + genetics AUROC | Clinical balanced accuracy | Clinical + genetics balanced accuracy |
 | --- | ---: | ---: | ---: | ---: |
-| Decision tree | 0.535 | 0.546 | 0.535 | 0.546 |
-| Logistic regression | 0.565 | **0.654** | 0.539 | **0.623** |
-| Random forest | 0.571 | 0.631 | 0.539 | 0.589 |
+| Decision tree | 0.543 | 0.636 | 0.558 | 0.593 |
+| Logistic regression | 0.578 | 0.660 | 0.540 | **0.638** |
+| Random forest | 0.582 | **0.665** | 0.559 | 0.621 |
 | Majority-class benchmark | 0.500 | 0.500 | 0.500 | 0.500 |
 
-Adding genetic markers improved both held-out metrics for all three classifiers. Logistic regression had the highest AUROC and balanced accuracy and the largest AUROC gain (+0.089). These results describe performance on the project's held-out split. Performance in an independent cohort remains unverified.
+Adding genetic markers improved both held-out metrics for all three classifiers. Clinical + genetics random forest had the highest AUROC (0.665), and clinical + genetics logistic regression had the highest balanced accuracy (0.638). The decision tree had the largest observed AUROC gain (+0.093, using the displayed values). These results describe performance on the project's held-out split. Performance in an independent cohort remains unverified.
 
 ## Presentation materials
 
