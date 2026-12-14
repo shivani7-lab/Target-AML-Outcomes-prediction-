@@ -1,12 +1,10 @@
 # Descriptive Figures
 
-The PNGs in this folder come from the earlier descriptive run. The current notebook contains the refreshed plots, including the median and interquartile range plot that replaced the earlier box plots.
+These figures come from the final run of the [descriptive notebook](../Python/TARGET_AML_descriptive_analysis.ipynb) and accompany the [findings](../Findings/README.md). Every chart has a title, axis labels, a legend, major and minor ticks with a grid, data labels and dashed reference lines.
 
-These figures accompany the [descriptive notebook](../Python/TARGET_AML_descriptive_analysis.ipynb) and [findings](../Findings/README.md).
-
-- [Missing values](missing_values.png)
-- [Outcome status for all children](outcome_all_children.png) and [outcome status by trial](outcome_by_trial.png)
-- [Time to first event](time_to_first_event.png), [event rates and confidence intervals by trial](event_rate_ci_by_trial.png), and [exploratory CCG2961 binomial comparison](binomial_pmf_ccg2961.png)
-- [Numeric histograms for all eligible children](numeric_histograms_n1882.png) and [for children with known outcomes](numeric_histograms_n1817.png)
-- [Exploratory log-scale WBC histograms](wbc_log10_histograms.png)
-- [Categorical predictor distributions](categorical_bar_charts.png)
+| Notebook step | Figure |
+|---|---|
+| 3. Missing values | [Missing values by predictor](missing_values.png) |
+| 4. The outcome | [Two-year outcome for all children](outcome_all_children.png), [event rate and early censoring by trial](outcome_by_trial.png), [time to first event](time_to_first_event.png), [two-year outcome by trial (stacked counts)](outcome_counts_by_trial.png) |
+| 5. Numeric predictors | [Histograms, all eligible children](numeric_histograms_n1882.png), [histograms, known outcome](numeric_histograms_n1817.png), [WBC on a log10 scale](wbc_log10_histograms.png), [median and middle 50%](numeric_iqr_plots.png) |
+| 6. Categorical predictors | [Categorical variables by cohort](categorical_bar_charts.png) |
